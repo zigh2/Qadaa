@@ -131,7 +131,7 @@ fun PlanScreen(vm: Vm, onBack: () -> Unit) {
                     .append(',').append(d.total).append('\n')
             }
             Backup.writeText(ctx, u, sb.toString())
-            toast(ctx, tr("تم الحفظ", "Saved"))
+            toast(ctx, if (ar) "تم الحفظ" else "Saved")
         }
     }
 
