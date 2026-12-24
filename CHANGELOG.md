@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Rel
 
 ## [Unreleased]
 
+## [1.1.1]
+
+### Fixed
+- The app closed as soon as it was opened: `lifecycle` 2.8.2 does not work with Compose 1.6 in a minified build, so it is now 2.7.0.
+- Two compile errors that stopped the release build (the Room `Migration` import and a message after saving the plan as CSV).
+
 ## [1.1]
 
 ### Added
