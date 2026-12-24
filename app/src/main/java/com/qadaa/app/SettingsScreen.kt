@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
 @Composable
-fun SettingsScreen(vm: Vm, onBack: () -> Unit, onPeriods: () -> Unit) {
+fun SettingsScreen(vm: Vm, onBack: () -> Unit, onNav: (String) -> Unit) {
     val ctx = LocalContext.current
     val ar = Settings.arabic
     val scope = rememberCoroutineScope()
@@ -49,7 +49,7 @@ fun SettingsScreen(vm: Vm, onBack: () -> Unit, onPeriods: () -> Unit) {
     }
     val jsonOut = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { u ->
         if (u != null) scope.launch {
-            Backup.writeText(ctx, u, Backup.buildJson(vm.dao.getAll()))
+            Backup.writeText(ctx, u, Backup.snapshotJson(ctx))
             toast(ctx, okMsg)
         }
     }
@@ -102,8 +102,17 @@ fun SettingsScreen(vm: Vm, onBack: () -> Unit, onPeriods: () -> Unit) {
             Text(tr("الأنواع الإضافية", "Extra types"))
             ExtrasChips()
             Spacer(Modifier.height(6.dp))
-            OutlinedButton(onClick = onPeriods, modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = { onNav("periods") }, modifier = Modifier.fillMaxWidth()) {
                 Text(tr("إدارة الفترات / إعادة حساب الفائت", "Manage periods / recalculate missed"))
+            }
+            OutlinedButton(onClick = { onNav("undated") }, modifier = Modifier.fillMaxWidth()) {
+                Text(tr("الرصيد بلا تاريخ", "Balance without dates"))
+            }
+            OutlinedButton(onClick = { onNav("plan") }, modifier = Modifier.fillMaxWidth()) {
+                Text(tr("خطة الانتهاء من القضاء", "Completion plan"))
+            }
+            OutlinedButton(onClick = { onNav("statuses") }, modifier = Modifier.fillMaxWidth()) {
+                Text(tr("حالات الصلاة (تعديل وإضافة)", "Prayer statuses (edit and add)"))
             }
 
             Sec(tr("التذكير", "Reminders"))
@@ -134,6 +143,20 @@ fun SettingsScreen(vm: Vm, onBack: () -> Unit, onPeriods: () -> Unit) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(tr("أقصى عدد تنبيهات يومياً", "Max alerts per day"), Modifier.weight(1f))
                     Stepper(Settings.maxAlerts, 1, 5) { Settings.maxAlerts = it; Settings.save() }
+                }
+            }
+
+            Sec(tr("إغلاق اليوم", "Close the day"))
+            SwitchRow(tr("تذكير يومي بتسجيل صلوات اليوم", "Daily reminder to record the day's prayers"), Settings.closeOn) { on ->
+                Settings.closeOn = on
+                Settings.save()
+                if (on && Build.VERSION.SDK_INT >= 33) perm.launch(Manifest.permission.POST_NOTIFICATIONS)
+                Reminders.scheduleAll(ctx)
+            }
+            if (Settings.closeOn) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(tr("وقت التذكير", "Reminder time"), Modifier.weight(1f))
+                    TextButton(onClick = { timePick = 12 }) { Text(hhmm(Settings.closeMin)) }
                 }
             }
 
@@ -177,6 +200,7 @@ fun SettingsScreen(vm: Vm, onBack: () -> Unit, onPeriods: () -> Unit) {
         val cur = when {
             timePick < 5 -> Settings.reminderMins[timePick]
             timePick == 10 -> Settings.quietFrom
+            timePick == 12 -> Settings.closeMin
             else -> Settings.quietTo
         }
         TimeDialog(cur, { m ->
@@ -187,6 +211,7 @@ fun SettingsScreen(vm: Vm, onBack: () -> Unit, onPeriods: () -> Unit) {
                     Settings.reminderMins = l
                 }
                 timePick == 10 -> Settings.quietFrom = m
+                timePick == 12 -> Settings.closeMin = m
                 else -> Settings.quietTo = m
             }
             Settings.save()
@@ -221,7 +246,7 @@ private fun Sec(t: String) {
 }
 
 @Composable
-private fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(title, Modifier.weight(1f))
         Switch(checked = checked, onCheckedChange = onChange)
@@ -229,7 +254,7 @@ private fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Un
 }
 
 @Composable
-private fun Stepper(v: Int, min: Int, max: Int, onChange: (Int) -> Unit) {
+fun Stepper(v: Int, min: Int, max: Int, onChange: (Int) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         OutlinedIconButton(onClick = { if (v > min) onChange(v - 1) }) { Text("−") }
         Text("$v", Modifier.padding(horizontal = 14.dp))

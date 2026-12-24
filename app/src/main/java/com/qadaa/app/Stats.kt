@@ -72,8 +72,15 @@ fun StatsScreen(vm: Vm) {
 
     val byYear = remember(all, f.prayer) {
         val src = if (f.prayer == -1) all else all.filter { it.prayer == f.prayer }
-        src.groupBy { LocalDate.ofEpochDay(it.day).year }.toSortedMap()
+        src.filter { !Undated.isUndated(it.day) }.groupBy { LocalDate.ofEpochDay(it.day).year }.toSortedMap()
             .map { en -> Triple(en.key, en.value.count { it.done }, en.value.size) }
+    }
+    val undatedStat = remember(all, f.prayer) {
+        val u = (if (f.prayer == -1) all else all.filter { it.prayer == f.prayer }).filter { Undated.isUndated(it.day) }
+        Pair(u.count { it.done }, u.size)
+    }
+    val rakaatLeft = remember(all) {
+        Rakaat.total(PrayerType.values().map { t -> all.count { it.prayer == t.ordinal && !it.done } })
     }
 
     Column(
@@ -94,6 +101,7 @@ fun StatsScreen(vm: Vm) {
                 StatLine(tr("السلسلة الحالية", "Current streak"), streakNow(allDoneDays).toString())
                 StatLine(tr("أطول سلسلة", "Longest streak"), bestStreak(allDoneDays).toString())
                 StatLine(tr("المتبقي", "Remaining"), "$pending")
+                StatLine(tr("الركعات المتبقية", "Rak'ahs remaining"), "$rakaatLeft")
                 StatLine(tr("الانتهاء المتوقع", "Expected finish"), eta)
             }
         }
@@ -126,15 +134,17 @@ fun StatsScreen(vm: Vm) {
             }
         }
 
-        if (byYear.isNotEmpty()) {
+        if (byYear.isNotEmpty() || undatedStat.second > 0) {
             Panel(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(tr("التقدم حسب سنة الفوات", "Progress by missed year"), style = MaterialTheme.typography.titleSmall)
-                    byYear.forEach { (y, d, n) ->
+                    val rows = byYear.map { Triple(it.first.toString(), it.second, it.third) } +
+                        (if (undatedStat.second > 0) listOf(Triple(tr("بلا تاريخ", "Undated"), undatedStat.first, undatedStat.second)) else emptyList())
+                    rows.forEach { (y, d, n) ->
                         val pct = if (n == 0) 0 else d * 100 / n
                         Column {
                             Row {
-                                Text("$y", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                                Text(y, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
                                 Text("$pct%  ($d / $n)", fontSize = 13.sp)
                             }
                             LinearProgressIndicator(progress = { if (n == 0) 0f else d.toFloat() / n }, modifier = Modifier.fillMaxWidth())

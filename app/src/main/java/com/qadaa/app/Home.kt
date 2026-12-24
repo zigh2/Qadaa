@@ -20,7 +20,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Composable
-fun HomeScreen(vm: Vm) {
+fun HomeScreen(vm: Vm, onNav: (String) -> Unit) {
     val ar = Settings.arabic
     val ctx = LocalContext.current
     val all by vm.all.collectAsStateWithLifecycle()
@@ -111,7 +111,7 @@ fun HomeScreen(vm: Vm) {
                         Text(t.label(ar), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                         Text(
                             if (pd == null) tr("مكتملة ✓", "Complete ✓")
-                            else tr("المتبقي ", "Left ") + pd.first + "  ·  " + tr("التالي ", "Next ") + fmt(pd.second),
+                            else tr("المتبقي ", "Left ") + pd.first + "  ·  " + tr("التالي ", "Next ") + dayLabel(pd.second),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -135,8 +135,13 @@ fun HomeScreen(vm: Vm) {
         FilledTonalButton(onClick = { full = true }, modifier = Modifier.fillMaxWidth()) {
             Text(tr("قضاء يوم كامل", "Make up a full day"))
         }
+        PlanCard(all) { onNav("plan") }
+        OutlinedButton(onClick = { onNav("undated") }, modifier = Modifier.fillMaxWidth()) {
+            Text(tr("الرصيد بلا تاريخ", "Balance without dates"))
+        }
         Text(
-            tr("المتبقي الكلي: ", "Total remaining: ") + remaining,
+            tr("المتبقي الكلي: ", "Total remaining: ") + remaining +
+                "   ·   " + tr("الركعات: ", "Rak'ahs: ") + Rakaat.total(PrayerType.values().map { pend[it.ordinal]?.first ?: 0 }),
             Modifier.fillMaxWidth(),
             textAlign = TextAlign.Center,
             style = MaterialTheme.typography.bodyMedium,

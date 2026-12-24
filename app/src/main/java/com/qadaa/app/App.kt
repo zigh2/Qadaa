@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Lock
@@ -47,9 +48,19 @@ fun App(vm: Vm, locked: Boolean, onUnlock: () -> Unit) {
     } else {
         var screen by rememberSaveable { mutableStateOf(if (Settings.setupDone) "main" else "setup") }
         var tab by rememberSaveable { mutableStateOf(0) }
+        // where the plan, statuses and undated screens go back to (the home screen or the settings)
+        var from by rememberSaveable { mutableStateOf("main") }
+        val go: (String) -> Unit = { s ->
+            from = screen
+            screen = s
+        }
         val snack = remember { SnackbarHostState() }
-        BackHandler(enabled = screen == "settings" || screen == "periods") {
-            screen = if (screen == "periods") "settings" else "main"
+        BackHandler(enabled = screen != "main" && screen != "setup") {
+            screen = when (screen) {
+                "periods" -> "settings"
+                "settings" -> "main"
+                else -> from
+            }
         }
         when (screen) {
             "setup" -> PeriodsScreen(vm, true) {
@@ -58,13 +69,19 @@ fun App(vm: Vm, locked: Boolean, onUnlock: () -> Unit) {
                 screen = "main"
             }
             "periods" -> PeriodsScreen(vm, false) { screen = "settings" }
-            "settings" -> SettingsScreen(vm, { screen = "main" }) { screen = "periods" }
+            "settings" -> SettingsScreen(vm, { screen = "main" }) { target -> go(target) }
+            "plan" -> PlanScreen(vm) { screen = from }
+            "statuses" -> StatusScreen(vm) { screen = from }
+            "undated" -> UndatedScreen(vm) { screen = from }
             else -> {
                 val titles = listOf(
-                    tr("الرئيسية", "Home"), tr("السجلات", "Records"),
+                    tr("الرئيسية", "Home"), tr("اليوم", "Today"), tr("السجلات", "Records"),
                     tr("الإحصائيات", "Statistics"), tr("الإنجازات", "Achievements")
                 )
-                val icons = listOf(Icons.Filled.Home, Icons.AutoMirrored.Filled.List, Icons.Filled.DateRange, Icons.Filled.Star)
+                val icons = listOf(
+                    Icons.Filled.Home, Icons.Filled.CheckCircle, Icons.AutoMirrored.Filled.List,
+                    Icons.Filled.DateRange, Icons.Filled.Star
+                )
                 Scaffold(
                     topBar = {
                         CenterAlignedTopAppBar(
@@ -92,9 +109,10 @@ fun App(vm: Vm, locked: Boolean, onUnlock: () -> Unit) {
                 ) { pad ->
                     Box(Modifier.padding(pad).fillMaxSize()) {
                         when (tab) {
-                            0 -> HomeScreen(vm)
-                            1 -> RecordsScreen(vm, snack)
-                            2 -> StatsScreen(vm)
+                            0 -> HomeScreen(vm) { target -> go(target) }
+                            1 -> TodayScreen(vm)
+                            2 -> RecordsScreen(vm, snack)
+                            3 -> StatsScreen(vm)
                             else -> AchievementsScreen(vm)
                         }
                     }

@@ -6,3 +6,11 @@ build/
 captures/
 .externalNativeBuild/
 .cxx/
+.DS_Store
+*.apk
+*.aab
+*.jks
+*.keystore
+__pycache__/
+dist/
+notes.md

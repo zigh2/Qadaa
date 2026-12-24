@@ -24,6 +24,18 @@ object Settings {
     var arabic by mutableStateOf(true)
     var autoBackup by mutableStateOf(true)
 
+    /** First day the daily log is checked from (epoch day, 0 = not set yet); earlier days are never flagged. */
+    var logStart by mutableStateOf(0L)
+
+    /** The day everything owed should be made up by (epoch day, 0 = no plan), the rest weekdays (1 = Monday .. 7) and a daily limit (0 = none). */
+    var planTarget by mutableStateOf(0L)
+    var planRest by mutableStateOf(setOf<Int>())
+    var planMax by mutableStateOf(0)
+
+    /** A reminder at [closeMin] to record the prayers of the day. */
+    var closeOn by mutableStateOf(false)
+    var closeMin by mutableStateOf(1350)
+
     @Synchronized
     fun init(c: Context) {
         if (sp != null) return
@@ -43,6 +55,12 @@ object Settings {
         theme = p.getInt("theme", 0)
         arabic = p.getBoolean("arabic", true)
         autoBackup = p.getBoolean("autoBackup", true)
+        logStart = p.getLong("logStart", 0L)
+        planTarget = p.getLong("planTarget", 0L)
+        planRest = (p.getString("planRest", "") ?: "").split(",").mapNotNull { it.toIntOrNull() }.toSet()
+        planMax = p.getInt("planMax", 0)
+        closeOn = p.getBoolean("closeOn", false)
+        closeMin = p.getInt("closeMin", 1350)
     }
 
     fun save() {
@@ -60,6 +78,12 @@ object Settings {
         e.putInt("theme", theme)
         e.putBoolean("arabic", arabic)
         e.putBoolean("autoBackup", autoBackup)
+        e.putLong("logStart", logStart)
+        e.putLong("planTarget", planTarget)
+        e.putString("planRest", planRest.joinToString(","))
+        e.putInt("planMax", planMax)
+        e.putBoolean("closeOn", closeOn)
+        e.putInt("closeMin", closeMin)
         e.apply()
     }
 

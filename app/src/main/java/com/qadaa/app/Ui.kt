@@ -43,6 +43,10 @@ val LocalAr = staticCompositionLocalOf { true }
 @Composable
 fun tr(ar: String, en: String): String = if (LocalAr.current) ar else en
 
+/** A day as text; the placeholder days of the undated balance read "Undated". */
+@Composable
+fun dayLabel(d: Long): String = if (Undated.isUndated(d)) tr("بلا تاريخ", "Undated") else fmt(d)
+
 private val LightScheme = lightColorScheme(
     primary = Color(0xFF0F766E), onPrimary = Color.White,
     primaryContainer = Color(0xFFCDEFE9), onPrimaryContainer = Color(0xFF00201C),

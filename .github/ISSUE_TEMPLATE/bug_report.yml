@@ -1,0 +1,33 @@
+name: Bug report
+description: Something is not working as expected
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Qadaa version
+      description: Shown on the Releases page and in the APK name.
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device, Android version and vendor skin
+      placeholder: Samsung S23, Android 14, One UI 6
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened? What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots
+      description: Never post your backup file; it holds your own prayer records.

@@ -4,6 +4,20 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
+// The version lives in the VERSION file at the repo root (for example "1.02").
+// versionCode = major * 10000 + minor * 100 + patch, so it always grows with the version.
+// The release workflow and the CI hygiene check apply the same limits.
+val appVersionName: String = rootProject.file("VERSION").readText().trim()
+val versionParts = appVersionName.split(".").map { it.toInt() }
+require(versionParts.size in 2..3 && versionParts.drop(1).all { it in 0..99 }) {
+    "VERSION must look like 1.2 or 1.2.3, with minor and patch numbers up to 99 (got '$appVersionName')"
+}
+val appVersionCode: Int = versionParts[0] * 10000 + versionParts.getOrElse(1) { 0 } * 100 + versionParts.getOrElse(2) { 0 }
+
+// A private signing key can be supplied by the release workflow (repository secrets). Without it the release build is
+// signed with the debug key so that it can still be installed.
+val releaseKeystore: String? = System.getenv("QADAA_KEYSTORE")
+
 android {
     namespace = "com.qadaa.app"
     compileSdk = 34
@@ -12,12 +26,30 @@ android {
         applicationId = "com.qadaa.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = appVersionCode
+        versionName = appVersionName
+    }
+
+    base.archivesName.set("Qadaa-v$appVersionName")
+
+    signingConfigs {
+        if (releaseKeystore != null) {
+            create("release") {
+                storeFile = file(releaseKeystore)
+                storePassword = System.getenv("QADAA_STORE_PASSWORD")
+                keyAlias = System.getenv("QADAA_KEY_ALIAS")
+                keyPassword = System.getenv("QADAA_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
-        release { isMinifyEnabled = false }
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = if (releaseKeystore != null) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -47,4 +79,6 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.9.0")
     implementation("androidx.biometric:biometric:1.1.0")
     implementation("androidx.glance:glance-appwidget:1.1.0")
+
+    testImplementation("junit:junit:4.13.2")
 }

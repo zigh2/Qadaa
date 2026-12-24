@@ -19,6 +19,11 @@ import java.time.LocalDate
 import java.util.concurrent.TimeUnit
 
 object Backup {
+    private const val UNDATED_LABEL = "بلا تاريخ"
+
+    /** Everything a backup holds. [statuses] and [log] are null for backups made before they existed. */
+    data class Snapshot(val rows: List<Qada>, val statuses: List<StatusDef>?, val log: List<DayLog>?)
+
     fun autoDir(c: Context): File = File(c.getExternalFilesDir(null) ?: c.filesDir, "backups")
 
     suspend fun writeText(c: Context, uri: Uri, text: String) = withContext(Dispatchers.IO) {
@@ -36,7 +41,7 @@ object Backup {
         sb.append("اليوم")
         PrayerType.values().forEach { sb.append(',').append(it.ar) }
         sb.append('\n')
-        list.groupBy { it.day }.toSortedMap().forEach { (day, rows) ->
+        list.filter { !Undated.isUndated(it.day) }.groupBy { it.day }.toSortedMap().forEach { (day, rows) ->
             sb.append(fmt(day))
             val m = rows.associateBy { it.prayer }
             for (p in PrayerType.values()) {
@@ -52,6 +57,14 @@ object Backup {
             }
             sb.append('\n')
         }
+        // the balance without dates: one line with the number still owed of each prayer
+        if (list.any { Undated.isUndated(it.day) && !it.done }) {
+            sb.append(UNDATED_LABEL)
+            for (p in PrayerType.values()) {
+                sb.append(',').append(list.count { it.prayer == p.ordinal && !it.done && Undated.isUndated(it.day) })
+            }
+            sb.append('\n')
+        }
         return sb.toString()
     }
 
@@ -62,6 +75,14 @@ object Backup {
             if (line.isEmpty()) continue
             val sep = if ('\t' in line) '\t' else if (';' in line) ';' else ','
             val cells = line.split(sep).map { it.trim().trim('"') }
+            if (cells[0] == UNDATED_LABEL || cells[0].equals("undated", true)) {
+                for (i in 1 until cells.size) {
+                    if (i - 1 >= PrayerType.values().size) break
+                    val n = (cells[i].toIntOrNull() ?: 0).coerceIn(0, Undated.MAX_PER_PRAYER)
+                    for (k in 0 until n) out.add(Qada(Undated.dayFor(k), i - 1))
+                }
+                continue
+            }
             val day = parseDate(cells[0]) ?: continue
             for (i in 1 until cells.size) {
                 if (i - 1 >= PrayerType.values().size) break
@@ -79,7 +100,7 @@ object Backup {
     }
 
     // ---- JSON backup ----
-    fun buildJson(list: List<Qada>): String {
+    fun buildJson(list: List<Qada>, statuses: List<StatusDef> = emptyList(), log: List<DayLog> = emptyList()): String {
         val arr = JSONArray()
         list.forEach {
             arr.put(
@@ -89,12 +110,22 @@ object Backup {
                     .put(it.note ?: JSONObject.NULL)
             )
         }
-        return JSONObject().put("app", "qadaa").put("version", 1).put("rows", arr).toString()
+        val st = JSONArray()
+        statuses.forEach {
+            st.put(JSONArray().put(it.id).put(it.nameAr).put(it.nameEn).put(it.kind).put(it.color).put(it.sortOrder))
+        }
+        val lg = JSONArray()
+        log.forEach {
+            lg.put(JSONArray().put(it.day).put(it.prayer).put(it.statusId).put(it.at).put(it.note ?: JSONObject.NULL))
+        }
+        return JSONObject().put("app", "qadaa").put("version", 2)
+            .put("rows", arr).put("statuses", st).put("log", lg).toString()
     }
 
-    fun parseJson(s: String): List<Qada> {
-        val a = JSONObject(s).getJSONArray("rows")
-        return List(a.length()) { i ->
+    fun parseSnapshot(s: String): Snapshot {
+        val o = JSONObject(s)
+        val a = o.getJSONArray("rows")
+        val rows = List(a.length()) { i ->
             val r = a.getJSONArray(i)
             Qada(
                 r.getLong(0), r.getInt(1), r.getBoolean(2),
@@ -103,6 +134,25 @@ object Backup {
                 if (r.isNull(5)) null else r.getString(5)
             )
         }
+        val sa = o.optJSONArray("statuses")
+        val statuses = if (sa == null || sa.length() == 0) null else List(sa.length()) { i ->
+            val r = sa.getJSONArray(i)
+            StatusDef(r.getLong(0), r.getString(1), r.getString(2), r.getInt(3), r.getInt(4), r.getInt(5))
+        }
+        val la = o.optJSONArray("log")
+        val log = if (statuses == null) null else List(la?.length() ?: 0) { i ->
+            val r = la!!.getJSONArray(i)
+            DayLog(r.getLong(0), r.getInt(1), r.getLong(2), r.getLong(3), if (r.isNull(4)) null else r.getString(4))
+        }
+        return Snapshot(rows, statuses, log)
+    }
+
+    fun parseJson(s: String): List<Qada> = parseSnapshot(s).rows
+
+    /** The whole database as a backup text: ledger, statuses and the day log. */
+    suspend fun snapshotJson(c: Context): String {
+        val d = Db.get(c).dao()
+        return buildJson(d.getAll(), d.statuses(), d.logAll())
     }
 
     // ---- PDF ----
@@ -143,9 +193,10 @@ object Backup {
         row("", types.map { it.ar }, b)
         row("Pending", types.map { ty -> list.count { it.prayer == ty.ordinal && !it.done }.toString() }, p)
         row("Done", types.map { ty -> list.count { it.prayer == ty.ordinal && it.done }.toString() }, p)
+        row("Undated", types.map { ty -> list.count { it.prayer == ty.ordinal && !it.done && Undated.isUndated(it.day) }.toString() }, p)
         y += 12f
         row("Day", types.map { it.ar }, b)
-        list.groupBy { it.day }.toSortedMap().forEach { (day, rows) ->
+        list.filter { !Undated.isUndated(it.day) }.groupBy { it.day }.toSortedMap().forEach { (day, rows) ->
             if (y > h - 40) {
                 newPage()
                 row("Day", types.map { it.ar }, b)
@@ -170,9 +221,9 @@ class BackupWorker(c: Context, params: WorkerParameters) : CoroutineWorker(c, pa
     override suspend fun doWork(): Result {
         Settings.init(applicationContext)
         if (!Settings.autoBackup) return Result.success()
-        val list = Db.get(applicationContext).dao().getAll()
+        val json = Backup.snapshotJson(applicationContext)
         val dir = Backup.autoDir(applicationContext).apply { mkdirs() }
-        File(dir, "qadaa-" + LocalDate.now() + ".json").writeText(Backup.buildJson(list))
+        File(dir, "qadaa-" + LocalDate.now() + ".json").writeText(json)
         dir.listFiles()?.sortedByDescending { it.name }?.drop(7)?.forEach { it.delete() }
         return Result.success()
     }

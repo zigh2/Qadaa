@@ -62,9 +62,9 @@ private fun TableView(vm: Vm, all: List<Qada>, onCell: (Long, Int) -> Unit) {
     val ar = Settings.arabic
     val nf = Settings.newestFirst
     val types = Settings.activeTypes().filter { f.prayer == -1 || it.ordinal == f.prayer }
-    val years = remember(all) { all.map { LocalDate.ofEpochDay(it.day).year }.distinct().sorted() }
+    val years = remember(all) { all.filter { !Undated.isUndated(it.day) }.map { LocalDate.ofEpochDay(it.day).year }.distinct().sorted() }
     val rows = remember(all, nf, f.prayer, f.status, f.year) {
-        all.groupBy { it.day }.entries.filter { en ->
+        all.filter { !Undated.isUndated(it.day) }.groupBy { it.day }.entries.filter { en ->
             (f.year == -1 || LocalDate.ofEpochDay(en.key).year == f.year) &&
                 en.value.any { q ->
                     (f.prayer == -1 || q.prayer == f.prayer) &&
@@ -195,7 +195,7 @@ private fun LogView(vm: Vm, all: List<Qada>, onCell: (Long, Int) -> Unit) {
                     Panel(Modifier.padding(vertical = 3.dp).fillMaxWidth().clickable { onCell(q.day, q.prayer) }) {
                         Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                             Text(
-                                PrayerType.values()[q.prayer].label(ar) + "  ·  " + tr("عن يوم ", "for ") + fmt(q.day),
+                                PrayerType.values()[q.prayer].label(ar) + "  ·  " + tr("عن يوم ", "for ") + dayLabel(q.day),
                                 fontWeight = FontWeight.SemiBold
                             )
                             if (!q.note.isNullOrBlank()) {
